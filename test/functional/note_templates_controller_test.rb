@@ -20,6 +20,29 @@ class NoteTemplatesControllerTest < Redmine::ControllerTest
     Role.find(1).add_permission! :show_issue_templates
   end
 
+  def test_note_template_of_another_project_should_not_be_found_through_this_project
+    other = other_project_note_template
+
+    get :show, params: { project_id: 1, id: other.id }
+    assert_response :not_found
+  end
+
+  def test_load_open_note_template_should_need_permission_on_its_project
+    other = other_project_note_template
+
+    post :load, params: { note_template: { note_template_id: other.id } }
+    assert_response :not_found
+
+    post :load, params: { note_template: { note_template_id: 4 } }
+    assert_response :success
+  end
+
+  def other_project_note_template
+    # Project 2 does not have the issue templates module enabled
+    NoteTemplate.create!(project_id: 2, tracker_id: 1, author_id: 1, name: 'Other project note template',
+                         description: 'Other project note', enabled: true, visibility: 'open')
+  end
+
   def test_index_with_non_existing_project_should_be_not_found
     # set non existing project
     get :index, params: { project_id: 100 }

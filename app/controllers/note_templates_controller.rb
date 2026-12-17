@@ -60,24 +60,10 @@ class NoteTemplatesController < ApplicationController
 
   # load template description
   def load
-    note_template_id = template_params[:note_template_id]
-    template_type = template_params[:template_type]
-
-    if template_type.present? && template_type == 'global'
-      project_id = template_params[:project_id]
-      note_template = GlobalNoteTemplate.find(note_template_id)
-
-      # prevent to load if the template visibility does not match.
-      raise ActiveRecord::RecordNotFound unless note_template.loadable?(user_id: User.current.id, project_id: project_id)
-    else
-      note_template = NoteTemplate.find(note_template_id)
-      # prevent to load if the template visibility does not match.
-      raise ActiveRecord::RecordNotFound unless note_template.loadable?(user_id: User.current.id)
-    end
+    note_template = loadable_note_template
+    return render_404 if note_template.nil?
 
     render plain: note_template.template_json
-  rescue ActiveRecord::RecordNotFound
-    render_404
   end
 
   def list_templates
@@ -118,11 +104,37 @@ class NoteTemplatesController < ApplicationController
 
   private
 
+  # Only a template of the project in the URL, whose permissions were checked
   def find_object
-    @note_template = NoteTemplate.find(params[:id])
-    @project = @note_template.project
+    @note_template = NoteTemplate.where(project_id: @project.id).find(params[:id])
   rescue ActiveRecord::RecordNotFound
     render_404
+  end
+
+  # The note template to load, if the current user may see it: a project note
+  # template needs the permission to see its project's templates, and a global one
+  # must be offered to the project in the request, where the user needs that
+  # permission. Visibility (open, roles, mine) applies to both. Admins can load
+  # any global note template.
+  def loadable_note_template
+    user = User.current
+    if template_params[:template_type] == 'global'
+      note_template = GlobalNoteTemplate.find(template_params[:note_template_id])
+      return note_template if user.admin?
+
+      project = Project.find(template_params[:project_id])
+      return unless user.allowed_to?(:show_issue_templates, project)
+
+      GlobalNoteTemplate.visible_note_templates_condition(user_id: user.id, project_id: project.id, tracker_id: nil)
+                        .find_by(id: note_template.id)
+    else
+      note_template = NoteTemplate.find(template_params[:note_template_id])
+      return unless user.allowed_to?(:show_issue_templates, note_template.project)
+
+      note_template if note_template.loadable?(user_id: user.id)
+    end
+  rescue ActiveRecord::RecordNotFound
+    nil
   end
 
   def template_params

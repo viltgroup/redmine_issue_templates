@@ -7,7 +7,7 @@ class IssueTemplatesController < ApplicationController
   include IssueTemplatesCommon
   include ProjectTemplatesCommon
   menu_item :issues
-  before_action :find_tracker, :find_templates, only: %i[set_pulldown list_templates]
+  before_action :find_tracker, :find_issue_project, :find_templates, only: %i[set_pulldown list_templates]
 
   def index
     project_id = @project.id
@@ -68,13 +68,9 @@ class IssueTemplatesController < ApplicationController
 
   # load template description
   def load
-    issue_template_id = params[:template_id]
-    template_type = params[:template_type]
-    issue_template = if template_type.present? && template_type == 'global'
-                       GlobalIssueTemplate.find(issue_template_id)
-                     else
-                       IssueTemplate.find(issue_template_id)
-                     end
+    issue_template = loadable_template
+    return render_404 if issue_template.nil?
+
     template = issue_template.generate_json.except('builtin_fields_json')
     if builtin_fields_enabled?
       template[:field_values] = IssueTemplateFieldValues.form_params(issue_template.field_values)
@@ -148,11 +144,52 @@ class IssueTemplatesController < ApplicationController
     IssueTemplate.orphaned(@project.id)
   end
 
+  # Only a template of the project in the URL, whose permissions were checked
   def find_object
-    @issue_template = IssueTemplate.find(params[:id])
-    @project = @issue_template.project
+    @issue_template = IssueTemplate.where(project_id: @project.id).find(params[:id])
   rescue ActiveRecord::RecordNotFound
     render_404
+  end
+
+  # The issue form sends the project chosen in it, which then replaces the one in
+  # the URL, so its permissions are checked too
+  def find_issue_project
+    return if params[:issue_project_id].blank?
+
+    project = Project.find(params[:issue_project_id])
+    return render_403 unless User.current.allowed_to?(:show_issue_templates, project)
+
+    @project = project
+  rescue ActiveRecord::RecordNotFound
+    render_404
+  end
+
+  # The template to load, if the issue form of the project in params[:project_id]
+  # offers it to the current user: one of the project's own templates, one shared
+  # by an ancestor the project inherits templates from, or a global template of
+  # the project. Admins can load any template.
+  def loadable_template
+    global = params[:template_type] == 'global'
+    template = (global ? GlobalIssueTemplate : IssueTemplate).find(params[:template_id])
+    return template if User.current.admin?
+
+    project = Project.find(params[:project_id])
+    return unless User.current.allowed_to?(:show_issue_templates, project)
+
+    offered = if global
+                apply_all_projects? || template.project_ids.include?(project.id)
+              else
+                template.project_id == project.id || inherited_by?(template, project)
+              end
+    template if offered
+  rescue ActiveRecord::RecordNotFound
+    nil
+  end
+
+  def inherited_by?(template, project)
+    template.enabled_sharing? &&
+      project.ancestors.where(id: template.project_id).exists? &&
+      IssueTemplateSetting.find_by(project_id: project.id)&.enabled_inherit_templates?
   end
 
   def find_templates
@@ -196,9 +233,6 @@ class IssueTemplatesController < ApplicationController
   end
 
   def issue_templates
-    if params[:issue_project_id]
-      @project = Project.find(params[:issue_project_id])
-    end
     IssueTemplate.get_templates_for_project_tracker(@project.id, @tracker.id)
   end
 

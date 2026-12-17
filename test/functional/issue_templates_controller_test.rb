@@ -302,6 +302,73 @@ class IssueTemplatesControllerTest < Redmine::ControllerTest
     assert_equal({ 'priority_id' => '5' }, IssueTemplate.find(2).field_values)
   end
 
+  # The URL's project is the one whose permissions are checked, so a template of
+  # another project is not found through it
+  def test_template_of_another_project_is_not_found_through_this_project
+    edit_permission
+    other = other_project_template
+
+    get :show, params: { project_id: 1, id: other.id }
+    assert_response 404
+
+    put :update, params: { project_id: 1, id: other.id, issue_template: { description: 'changed' } }
+    assert_response 404
+    assert_equal 'Other project description', other.reload.description
+
+    other.update!(enabled: false)
+    post :destroy, params: { project_id: 1, id: other.id }
+    assert_response 404
+    assert IssueTemplate.exists?(other.id)
+  end
+
+  def test_load_template_of_another_project
+    other = other_project_template
+
+    # Through a project where the user can see templates
+    get :load, params: { project_id: 1, template_id: other.id }
+    assert_response 404
+
+    # Through its own project, where the module is not enabled
+    get :load, params: { project_id: 2, template_id: other.id }
+    assert_response 404
+
+    get :load, params: { template_id: other.id }
+    assert_response 404
+  end
+
+  def test_load_global_template_of_another_project
+    get :load, params: { project_id: 1, template_id: 2, template_type: 'global' }
+    assert_response 404
+  end
+
+  def test_load_inherited_template
+    project = Project.find(3)
+    project.enabled_modules << EnabledModule.new(name: 'issue_templates')
+    member = Member.find_by(project_id: 3, user_id: 2) || Member.new(project: project, principal: User.find(2))
+    member.role_ids = member.role_ids | [1]
+    member.save!
+    setting = IssueTemplateSetting.find(3)
+
+    setting.update!(inherit_templates: true)
+    get :load, params: { project_id: 3, template_id: 1 }
+    assert_response :success
+    assert_equal 'description1', json_response['issue_template']['description']
+
+    setting.update!(inherit_templates: false)
+    get :load, params: { project_id: 3, template_id: 1 }
+    assert_response 404
+  end
+
+  def test_set_pulldown_for_an_issue_project_without_permission
+    get :set_pulldown, params: { project_id: 1, issue_tracker_id: 1, issue_project_id: 2 }
+    assert_response 403
+  end
+
+  def other_project_template
+    IssueTemplate.create!(project_id: 2, tracker_id: 1, author_id: 1, title: 'Other project template',
+                          description: 'Other project description', enabled: true)
+  end
+
   def enable_field_values
     Setting.plugin_redmine_issue_templates = { 'enable_builtin_fields' => 'true' }
   end
