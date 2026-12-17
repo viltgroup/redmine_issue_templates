@@ -99,7 +99,7 @@ feature 'IssueTemplate', js: true do
         assign_template_priv(role, add_permission: :edit_issue_templates)
       end
 
-      scenario 'form for builtin_fields are shown' do
+      scenario 'field values of the tracker are shown' do
         log_user('jsmith', 'password')
         expect(page).to have_current_path(my_page_path, wait: 5)
 
@@ -109,14 +109,11 @@ feature 'IssueTemplate', js: true do
         select 'Bug', from: 'issue_template[tracker_id]'
 
         wait_for_ajax
-        expect(page).to have_selector('div#json_generator')
-        expect(page).to have_selector('select#field_selector')
-
-        select 'Priority', from: 'field_selector'
-        expect(page).to have_select('Value', options: IssuePriority.active.pluck(:name).unshift(''))
-
-        select 'Watcher', from: 'field_selector'
-        expect(page).to have_select('Value', options:  ['', 'Dave Lopper :3', 'John Smith :2'])
+        expect(page).to have_selector('div#template_field_values')
+        expect(page).to have_select('issue_template_field_values_priority_id',
+                                    options: [I18n.t(:label_no_change_option)] + IssuePriority.active.map(&:name))
+        expect(page).to have_select('issue_template_field_values_watcher_user_ids',
+                                    with_options: ['Dave Lopper', 'John Smith'])
       end
     end
   end
@@ -354,12 +351,10 @@ feature 'IssueTemplate', js: true do
 
   # builtin fields test
   feature 'Can apply value to the builtin field' do
-    given(:priority_name) { IssuePriority.active.sample.name }
+    given(:priority) { IssuePriority.active.sample }
+    given(:priority_name) { priority.name }
     given(:builtin_fields_json_value) do
-      {
-        "issue_priority_id": priority_name,
-        "issue_estimated_hours": 5
-      }
+      { 'priority_id' => priority.id.to_s, 'estimated_hours' => '5' }
     end
     given(:expected_title) { 'Sample Title for rspec' }
     given!(:enabled_module) { FactoryBot.create(:enabled_module) }
@@ -383,10 +378,12 @@ feature 'IssueTemplate', js: true do
       expect(page).to have_current_path(new_project_issue_path(Project.find('ecookbook')), wait: 5)
 
       select expected_title, from: 'issue_template'
-      sleep(0.2)
+      wait_for_ajax
 
       expect(page).to have_select('issue[priority_id]', selected: priority_name)
       expect(page.find('#issue_estimated_hours').value).to eq '5'
+      # The refreshed form keeps the template selected
+      expect(page).to have_select('issue_template', selected: expected_title)
     end
   end
 end

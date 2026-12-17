@@ -82,4 +82,30 @@ class IssuesControllerTest < Redmine::ControllerTest
     assert_response :success
     assert_select 'div#template_area select#issue_template', true
   end
+
+  # The template select is not submitted with the issue, so it cannot apply its
+  # template again when the form is rendered anew
+  def test_new_template_select_has_no_name
+    get :new, params: { project_id: 1 }
+    assert_response :success
+    assert_select 'select#issue_template[name]', 0
+    assert_select 'input#issue_template_applied[type=hidden][name=issue_template_applied]'
+  end
+
+  def test_new_ignores_applied_template_from_a_link
+    get :new, params: { project_id: 1, issue_template_applied: '{"id":"1"}' }
+    assert_response :success
+    assert_select 'input#issue_template_applied' do |inputs|
+      assert inputs.first['value'].blank?
+    end
+  end
+
+  def test_update_form_keeps_applied_template
+    post :new, params: { project_id: 1, issue: { tracker_id: 1, subject: 'Refreshed' },
+                         form_update_triggered_by: 'issue_status_id',
+                         issue_template_applied: '{"id":"1"}' },
+               format: 'js', xhr: true
+    assert_response :success
+    assert_include '{&quot;id&quot;:&quot;1&quot;}', @response.body
+  end
 end

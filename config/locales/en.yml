@@ -90,3 +90,10 @@ en:
   unavailable_fields_for_this_tracker: Unavailable field for this tracker
   global_note_templates: Global Template for note
   link_to_index_edit_note_template: Note templates list / edit templates
+  label_enable_template_field_values: Enable field values in templates
+  help_enable_template_field_values: When enabled, issue templates can also set standard fields (status, priority, assignee, category, target version, dates, watchers and so on) and custom fields when they are applied to an issue.
+  note_enable_template_field_values: Values are applied through the issue form, so workflow rules and permissions still decide which fields each user can set.
+  label_template_field_values: Field values
+  text_template_field_values: Set when the template is applied. Fields left at "(No change)" keep their usual value, and values a user may not set are ignored for that user.
+  text_template_field_values_no_tracker: Select a tracker to set field values.
+  text_template_field_values_global: Assignee, category, target version, watchers and user or version custom fields depend on a project, so only project templates can set them.

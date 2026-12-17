@@ -31,16 +31,11 @@
                       label: l(:issue_description), class: 'wiki-edit', style: 'overflow: auto;' %>
     </p>
 
-    <!-- for Builtin Fields -->
-    <!-- buildin field Generator -->
     <% if builtin_fields_enable %>
-    <div id="json_generator">
-    </div>
-    <div id="builtin_fields_help_content" class="wiki" style="display: none;">
-      <%= l(:label_builtin_fields_help_message, default: "Enter builtin fields or custom fields default values with JSON format. ") %>
-    </div>
+      <%= render partial: 'issue_templates/field_values',
+                 locals: { object_name: 'global_issue_template', values: issue_template.field_values,
+                           field_values: IssueTemplateFieldValues.new(tracker: issue_template.tracker) } %>
     <% end %>
-    <!-- for Builtin Fields -->
 
   </fieldset>
   <p>
@@ -150,14 +145,7 @@
 <%= link_to l(:button_cancel), { action: 'index' }, data: { confirm: l(:text_are_you_sure) } %>
 
 <% if builtin_fields_enable %>
-<script type="module">
-  TEMPLATE_FIELDS({
-    loadSelectableFieldsPath: "<%= url_for(controller: 'issue_templates', action: 'load_selectable_fields') %>",
-    templateId: "<%= issue_template&.id || '' %>",
-    templateType: 'global_issue_template',
-    trackerPulldownId: 'global_issue_template_tracker_id',
-    builtinFields: <%= issue_template.builtin_fields.html_safe %>,
-    locales: <%= raw localize_to_script.to_json %>,
-  });
-</script>
+  <%= render partial: 'issue_templates/field_values_script',
+             locals: { url: field_values_form_global_issue_templates_path,
+                       tracker_select_id: 'global_issue_template_tracker_id' } %>
 <% end %>

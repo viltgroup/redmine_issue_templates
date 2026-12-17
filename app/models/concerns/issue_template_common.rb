@@ -84,8 +84,10 @@ module IssueTemplateCommon
     template.to_json(root: true, except: [except])
   end
 
-  def builtin_fields
-    builtin_fields_json.to_json
+  # Field values set on the issue form when this template is applied.
+  # See IssueTemplateFieldValues.
+  def field_values
+    builtin_fields_json.is_a?(Hash) ? builtin_fields_json : {}
   end
 
   def generate_json

@@ -1,0 +1,35 @@
+<%# Field values a template sets on the new issue form. Locals: object_name
+    ('issue_template' or 'global_issue_template'), field_values (an
+    IssueTemplateFieldValues) and values (the stored hash). %>
+<% include_calendar_headers_tags %>
+<% prefix = "#{object_name}[field_values]" %>
+<% id_prefix = "#{object_name}_field_values" %>
+<% custom_values = values['custom_field_values'].is_a?(Hash) ? values['custom_field_values'] : {} %>
+<div id="template_field_values" data-tracker-id="<%= field_values.tracker&.id %>">
+  <%= hidden_field_tag "#{prefix}[submitted]", '1', id: nil %>
+  <p>
+    <label><%= l(:label_template_field_values, default: 'Field values') %></label>
+    <em class="info"><%= l(:text_template_field_values,
+                           default: 'Set when the template is applied. Fields left at "(No change)" keep their usual value, and values a user may not set are ignored for that user.') %></em>
+  </p>
+  <% if field_values.tracker.nil? %>
+    <p><em class="info"><%= l(:text_template_field_values_no_tracker, default: 'Select a tracker to set field values.') %></em></p>
+  <% else %>
+    <% field_values.core_fields.each do |field| %>
+      <p>
+        <label for="<%= "#{id_prefix}_#{field}" %>"><%= template_field_label(field) %></label>
+        <%= template_core_field_tag(field, field_values, prefix, id_prefix, values[field]) %>
+      </p>
+    <% end %>
+    <% field_values.custom_fields.each do |custom_field| %>
+      <p>
+        <label for="<%= "#{id_prefix}_custom_field_values_#{custom_field.id}" %>"><%= custom_field.name %></label>
+        <%= template_custom_field_tag(custom_field, field_values, prefix, id_prefix, custom_values[custom_field.id.to_s]) %>
+      </p>
+    <% end %>
+    <% if field_values.project.nil? %>
+      <p><em class="info"><%= l(:text_template_field_values_global,
+                                default: 'Assignee, category, target version, watchers and user or version custom fields depend on a project, so only project templates can set them.') %></em></p>
+    <% end %>
+  <% end %>
+</div>

@@ -34,13 +34,11 @@
                       label: l(:issue_description), class: 'wiki-edit', style: 'overflow: auto;' %>
     </p>
 
-    <!-- for Builtin Fields -->
-    <!-- buildin field Generator -->
     <% if builtin_fields_enable %>
-    <div id="json_generator">
-    </div>
+      <%= render partial: 'issue_templates/field_values',
+                 locals: { object_name: 'issue_template', values: issue_template.field_values,
+                           field_values: IssueTemplateFieldValues.new(tracker: issue_template.tracker, project: project) } %>
     <% end %>
-    <!-- for Builtin Fields -->
 
   </fieldset>
   <p>
@@ -125,15 +123,7 @@
 </div>
 <!-- tooltip content -->
 <% if builtin_fields_enable %>
-<script type="module">
-  TEMPLATE_FIELDS({
-    loadSelectableFieldsPath: "<%= url_for(controller: 'issue_templates', action: 'load_selectable_fields') %>",
-    projectId: "<%= project.id %>",
-    templateId: "<%= issue_template&.id || '' %>",
-    templateType: 'issue_template',
-    trackerPulldownId: 'issue_template_tracker_id',
-    builtinFields: <%= issue_template.builtin_fields.html_safe %>,
-    locales: <%= raw localize_to_script.to_json %>,
-  });
-</script>
+  <%= render partial: 'issue_templates/field_values_script',
+             locals: { url: field_values_form_project_issue_templates_path(project),
+                       tracker_select_id: 'issue_template_tracker_id' } %>
 <% end %>

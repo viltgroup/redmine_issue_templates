@@ -129,9 +129,10 @@ describe GlobalIssueTemplatesController, type: :controller do
       expect(global_issue_template.projects.count).to eq 0
     end
 
-    context 'PUT with builtin_fields param' do
+    context 'PUT with field values' do
       let(:update_params) do
-        edit_params.merge(builtin_fields: builtin_fields)
+        edit_params.merge(field_values: { submitted: '1', priority_id: '5', category_id: '1',
+                                          assigned_to_id: 'me' })
       end
 
       before do
@@ -139,26 +140,11 @@ describe GlobalIssueTemplatesController, type: :controller do
         put :update, params: { id: global_issue_template.id, global_issue_template: update_params }
       end
 
-      context 'invalid format' do
-        let(:builtin_fields) { '12345' }
+      include_examples 'Right response', 302
 
-        include_examples 'Right response', 200
-
-        it do
-          msg = flash[:error]
-          expect(msg.present?).to be_truthy
-          expect(msg).to eq 'Please enter a valid JSON fotmat string.'
-        end
-      end
-
-      context 'PUT with valid builtin_fields param' do
-        let(:builtin_fields) { '{ "foo": "bar" }' }
-        include_examples 'Right response', 302
-
-        it do
-          expect(flash[:error].present?).to be_falsy
-          expect(global_issue_template.reload.builtin_fields_json).to eq JSON.parse(builtin_fields)
-        end
+      it 'stores only the values that do not depend on a project' do
+        expect(flash[:error].present?).to be_falsy
+        expect(global_issue_template.reload.field_values).to eq('priority_id' => '5')
       end
     end
   end

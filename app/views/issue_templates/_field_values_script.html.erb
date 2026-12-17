@@ -1,0 +1,31 @@
+<%# Reloads the template form's field values when its tracker changes, keeping the
+    values chosen so far. Locals: url (the field_values_form action) and
+    tracker_select_id. %>
+<%= javascript_tag do %>
+$(function() {
+  var trackerSelect = $('#<%= j tracker_select_id %>');
+  var reload = function() {
+    var area = $('#template_field_values');
+    if (area.length === 0) return;
+
+    var data = area.find(':input').serializeArray();
+    data.push({ name: 'tracker_id', value: trackerSelect.val() || '' });
+    $.ajax({
+      url: '<%= j url %>',
+      type: 'get',
+      data: $.param(data),
+      dataType: 'html',
+      success: function(html) {
+        $('#template_field_values').replaceWith(html);
+        toggleDisabledInit();
+      }
+    });
+  };
+
+  trackerSelect.on('change', reload);
+  // A new global template shows a tracker before it is saved with one
+  if (String($('#template_field_values').data('trackerId') || '') !== String(trackerSelect.val() || '')) {
+    reload();
+  }
+});
+<% end %>

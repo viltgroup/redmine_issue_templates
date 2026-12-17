@@ -10,13 +10,16 @@ Rails.application.routes.draw do
     post 'preview', on: :collection
   end
 
-  resources :global_issue_templates, except: [:edit], concerns: %i[tamplate_common previewable]
+  resources :global_issue_templates, except: [:edit], concerns: %i[tamplate_common previewable] do
+    get 'field_values_form', on: :collection
+  end
 
   # for project issue template
   resources :projects, only: [] do
     resources :issue_templates, except: [:edit], concerns: [:tamplate_common] do
       post 'set_pulldown', on: :collection
       get 'list_templates', on: :collection
+      get 'field_values_form', on: :collection
     end
 
     resources :issue_templates_settings, only: [:edit], concerns: [:previewable] do
@@ -30,7 +33,6 @@ Rails.application.routes.draw do
 
   resources :issue_templates, only: [], concerns: [:previewable] do
     post 'load', on: :collection
-    get 'load_selectable_fields', on: :collection
   end
 
   # for note temlate

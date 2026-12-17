@@ -4,7 +4,8 @@ require 'minitest/autorun'
 class IssueTemplatesControllerTest < Redmine::ControllerTest
   fixtures :projects, :users, :roles, :trackers, :members, :member_roles, :enabled_modules,
            :issue_templates,
-           :projects_trackers
+           :projects_trackers,
+           :enumerations, :issue_statuses, :issue_categories, :versions
 
   include Redmine::I18n
 
@@ -230,6 +231,79 @@ class IssueTemplatesControllerTest < Redmine::ControllerTest
     assert_select "optgroup[label='#{tracker.name}']"
     assert_select 'option[value="1"]'
     assert_select 'option[class="global"]'
+  end
+
+  def test_load_returns_field_values_as_issue_form_params
+    enable_field_values
+    IssueTemplate.find(1).update!(builtin_fields_json: { 'priority_id' => '5', 'watcher_user_ids' => ['3'] })
+
+    get :load, params: { project_id: 1, template_id: 1 }
+    assert_response :success
+    template = json_response['issue_template']
+    assert_equal [['issue[priority_id]', '5']], template['field_values']
+    assert_equal ['3'], template['watcher_user_ids']
+    assert_not template.key?('builtin_fields_json')
+  end
+
+  def test_load_without_field_values_when_disabled
+    IssueTemplate.find(1).update!(builtin_fields_json: { 'priority_id' => '5' })
+
+    get :load, params: { project_id: 1, template_id: 1 }
+    assert_response :success
+    assert_not json_response['issue_template'].key?('field_values')
+  end
+
+  def test_field_values_form
+    edit_permission
+    enable_field_values
+
+    get :field_values_form, params: { project_id: 1, tracker_id: 1,
+                                      issue_template: { field_values: { priority_id: '5' } } }
+    assert_response :success
+    assert_select 'div#template_field_values[data-tracker-id="1"]'
+    assert_select 'select#issue_template_field_values_priority_id option[selected="selected"][value="5"]'
+    assert_select 'select#issue_template_field_values_category_id'
+  end
+
+  def test_field_values_form_without_edit_permission
+    enable_field_values
+
+    get :field_values_form, params: { project_id: 1, tracker_id: 1 }
+    assert_response 403
+  end
+
+  def test_field_values_form_when_disabled
+    edit_permission
+
+    get :field_values_form, params: { project_id: 1, tracker_id: 1 }
+    assert_response 404
+  end
+
+  def test_create_template_with_field_values
+    edit_permission
+    enable_field_values
+
+    post :create, params: {
+      issue_template: { title: 'with field values', description: 'description', tracker_id: 1, enabled: 1,
+                        field_values: { submitted: '1', priority_id: '5', category_id: 'none', status_id: '' } },
+      project_id: 1
+    }
+    assert_response :redirect
+    assert_equal({ 'priority_id' => '5', 'category_id' => '' }, IssueTemplate.last.field_values)
+  end
+
+  def test_update_template_keeps_field_values_without_the_form
+    edit_permission
+    enable_field_values
+    IssueTemplate.find(2).update!(builtin_fields_json: { 'priority_id' => '5' })
+
+    put :update, params: { id: 2, issue_template: { description: 'Update Test template2' }, project_id: 1 }
+    assert_response :redirect
+    assert_equal({ 'priority_id' => '5' }, IssueTemplate.find(2).field_values)
+  end
+
+  def enable_field_values
+    Setting.plugin_redmine_issue_templates = { 'enable_builtin_fields' => 'true' }
   end
 
   def json_response

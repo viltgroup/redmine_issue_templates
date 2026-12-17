@@ -170,10 +170,13 @@ describe IssueTemplatesController do
       end
     end
 
-    context 'POST with valid builtin_fields param when enable_builtin_fields = true' do
-      let(:builtin_fields) { '{ "foo": "bar" }' }
+    context 'POST with field values when enable_builtin_fields = true' do
       let(:create_params) do
-        { issue_template: template_params.merge(builtin_fields: builtin_fields) }
+        { issue_template: template_params.merge(field_values: field_values) }
+      end
+      let(:field_values) do
+        { submitted: '1', priority_id: '5', start_date: '', due_date: 'none',
+          estimated_hours: 'abc', unknown_field: 'foo' }
       end
 
       before do
@@ -181,15 +184,14 @@ describe IssueTemplatesController do
         post :create, params: create_params.merge(project_id: project.id)
       end
       include_examples 'Right response', 302
-      it do
-        expect(issue_template.builtin_fields_json).to eq JSON.parse(builtin_fields)
+      it 'stores the valid values of the fields the tracker offers' do
+        expect(issue_template.field_values).to eq('priority_id' => '5', 'due_date' => '')
       end
     end
 
-    context 'POST with invalid builtin_fields param when enable_builtin_fields = falsewhen enable_builtin_fields = false' do
-      let(:builtin_fields) { '12345' }
+    context 'POST with field values when enable_builtin_fields = false' do
       let(:create_params) do
-        { issue_template: template_params.merge(builtin_fields: builtin_fields) }
+        { issue_template: template_params.merge(field_values: { submitted: '1', priority_id: '5' }) }
       end
 
       before do
@@ -198,9 +200,9 @@ describe IssueTemplatesController do
       end
       include_examples 'Right response', 302
 
-      it do
-        msg = flash[:error]
-        expect(msg.present?).to be_falsy
+      it 'ignores them' do
+        expect(flash[:error].present?).to be_falsy
+        expect(issue_template.field_values).to eq({})
       end
     end
   end
@@ -220,42 +222,28 @@ describe IssueTemplatesController do
       put :update, params: update_params.merge(id: issue_template.id, project_id: project.id)
     end
 
-    context 'PUT with invalid builtin_fields param' do
-      let(:builtin_fields) { '12345' }
+    context 'PUT with field values' do
       let(:update_params) do
-        { issue_template: template_params.merge(builtin_fields: builtin_fields) }
-      end
-
-      include_examples 'Right response', 200
-
-      it do
-        msg = flash[:error]
-        expect(msg.present?).to be_truthy
-        expect(msg).to eq 'Please enter a valid JSON fotmat string.'
-      end
-    end
-
-    context 'PUT with valid builtin_fields param' do
-      let(:builtin_fields) { '{ "foo": "bar" }' }
-      let(:update_params) do
-        { issue_template: template_params.merge(builtin_fields: builtin_fields) }
+        { issue_template: template_params.merge(field_values: { submitted: '1', priority_id: '5',
+                                                                status_id: 'not an id' }) }
       end
 
       include_examples 'Right response', 302
 
-      it do
+      it 'stores the values that fit their fields' do
         expect(flash[:error].present?).to be_falsy
         expect(issue_template.reload.title).to eq 'Issue Template updated title for update test'
+        expect(issue_template.field_values).to eq('priority_id' => '5')
       end
     end
 
     context 'update position' do
       let(:update_params) { { issue_template: { position: 10 } } }
-      let(:issue_template) { create :issue_template, builtin_fields_json: { key: "value" }}
+      let(:issue_template) { create :issue_template, builtin_fields_json: { 'priority_id' => '5' } }
 
-      it 'not updated builtin_fields' do
+      it 'keeps the field values' do
         issue_template.reload
-        expect(issue_template.builtin_fields_json).to eq({ key: "value" })
+        expect(issue_template.field_values).to eq('priority_id' => '5')
       end
     end
   end

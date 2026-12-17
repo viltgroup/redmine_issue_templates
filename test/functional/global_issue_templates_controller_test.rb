@@ -114,4 +114,35 @@ class GlobalIssueTemplatesControllerTest < Redmine::ControllerTest
     get :preview, params: { global_issue_template: { description: 'h1. Global Test data.' } }
     assert_select 'h1', /Global Test data\./, @response.body.to_s
   end
+
+  def test_update_template_with_field_values
+    enable_field_values
+
+    put :update, params: { id: 2, global_issue_template:
+      { field_values: { submitted: '1', priority_id: '5', category_id: '1', assigned_to_id: 'me' } } }
+    assert_response :redirect
+    # Categories and assignees belong to a project
+    assert_equal({ 'priority_id' => '5' }, GlobalIssueTemplate.find(2).field_values)
+  end
+
+  def test_field_values_form
+    enable_field_values
+
+    get :field_values_form, params: { tracker_id: 1 }
+    assert_response :success
+    assert_select 'select#global_issue_template_field_values_priority_id'
+    assert_select 'select#global_issue_template_field_values_category_id', 0
+  end
+
+  def test_field_values_form_requires_admin
+    enable_field_values
+    @request.session[:user_id] = 2
+
+    get :field_values_form, params: { tracker_id: 1 }
+    assert_response 403
+  end
+
+  def enable_field_values
+    Setting.plugin_redmine_issue_templates = { 'enable_builtin_fields' => 'true' }
+  end
 end

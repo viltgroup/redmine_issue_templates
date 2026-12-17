@@ -3,12 +3,20 @@
 <% preview_button_enabled = plugin_setting['enable_preview_template_contents_button'].to_s == 'true' %>
 <% clear_button_enabled   = plugin_setting['enable_clear_subject_and_description_button'].to_s == 'true' %>
 <% return '' unless User.current.allowed_to?(:show_issue_templates, @issue.project)  %>
+<%# The template applied before Redmine refreshed the issue form or a submit failed,
+    as JSON written by the script below. It is only taken from a POST, which carries
+    the form's CSRF token, so a link cannot plant one. %>
+<% applied_template = params[:issue_template_applied] %>
+<% applied_template = nil if request.get? || !applied_template.is_a?(String) %>
 <div id='template_area' style='display: none;'>
   <p>
     <label for='issue_template'><%=h l(:issue_template)%></label>
-    <select id='issue_template' name='issue_template'>
+    <%# No name: the choice is not a field of the issue, and a submitted value would
+        apply the template again whenever the form is rendered anew %>
+    <select id='issue_template'>
       <option value="">---</option>
     </select>
+    <%= hidden_field_tag 'issue_template_applied', applied_template, id: 'issue_template_applied' %>
 
     <a class='icon icon-hint' id='issue_template_related_link' style='display: none;' target='_blank' rel='noopener'><%= sprite_icon('ticket', plugin: 'redmine_issue_templates') %></a>
 <% if preview_button_enabled %>
@@ -93,39 +101,148 @@
 
     var templateNS = templateNS || new ISSUE_TEMPLATE(templateConfig)
     templateNS.isTriggeredBy = '<%= is_triggered_by %>'
+
+    const templateSelect = document.getElementById('issue_template')
+    const appliedInput = document.getElementById('issue_template_applied')
+    const readApplied = () => {
+      try {
+        const state = JSON.parse(appliedInput.value || '{}')
+        return (state && typeof state === 'object') ? state : {}
+      } catch (e) {
+        return {}
+      }
+    }
+    const writeApplied = (state) => {
+      appliedInput.value = state ? JSON.stringify(state) : ''
+    }
+    // global: true or false to tell a global template from a project one with the same id
+    const findTemplateOption = (id, global) => {
+      if (!/^[0-9]+$/.test(String(id))) return null
+      let selector = 'optgroup > option[value="' + id + '"]'
+      if (global === true) selector += '.global'
+      if (global === false) selector += ':not(.global)'
+      return templateSelect.querySelector(selector)
+    }
+
+    // Redmine renders the issue form anew when a field such as the tracker or the
+    // status changes, when a template's field values are applied, and when a submit
+    // fails. Select the template that was applied again, without applying it twice,
+    // and keep its Revert and related link.
+    const restoreApplied = () => {
+      const state = readApplied()
+      const option = findTemplateOption(state.id, state.global === true)
+      if (!option) {
+        writeApplied(null)
+        return false
+      }
+      option.selected = true
+      const originalSubject = document.getElementById('original_subject')
+      originalSubject.textContent = String(state.subject || '')
+      document.getElementById('original_description').textContent = String(state.description || '')
+      if (originalSubject.textContent.length > 0) {
+        document.getElementById('revert_template').classList.remove('disabled')
+      }
+      templateNS.setRelatedLink({ related_link: state.relatedLink || '', link_title: state.linkTitle || '' })
+      return true
+    }
+
+    // setPulldown() fills the select and then fires 'change', which loads the template
+    // the server marked as default, if any. That first load restores the template
+    // applied before, or applies the one named by ?issue_template=<id> (so a link can
+    // open the new issue form with a template filled in), or does nothing after a
+    // failed submit, so that what the user wrote is not overwritten.
+    const loadTemplate = templateNS.loadTemplate.bind(templateNS)
+    let firstLoad = true
+    templateNS.loadTemplate = () => {
+      if (!firstLoad) {
+        if (templateSelect.value === '') writeApplied(null)
+        return loadTemplate()
+      }
+      firstLoad = false
+      if (restoreApplied()) return
+<% preselect_template_id = params[:issue_template].to_s[/\A[0-9]{1,10}\z/] %>
+<% if preselect_template_id.present? %>
+      const preselected = findTemplateOption('<%= preselect_template_id %>')
+      if (preselected) {
+        preselected.selected = true
+        return loadTemplate()
+      }
+<% end %>
+<% if @issue.errors.any? %>
+      templateSelect.value = ''
+      return
+<% end %>
+      return loadTemplate()
+    }
+
+    // Called once a template's subject and description are in place
+    templateNS.builtinFields = (template) => {
+      const option = templateSelect.options[templateSelect.selectedIndex]
+      writeApplied({
+        id: option ? option.value : '',
+        global: !!option && option.classList.contains('global'),
+        subject: document.getElementById('original_subject').textContent,
+        description: document.getElementById('original_description').textContent,
+        relatedLink: template.related_link || '',
+        linkTitle: template.link_title || ''
+      })
+      applyFieldValues(template.field_values)
+      addWatchers(template.watcher_user_ids)
+    }
+
+    // Field values come as issue form params, e.g. [["issue[category_id]", "3"]].
+    // They are posted with the rest of the form to the action Redmine itself calls
+    // when the tracker or the status changes, so the form comes back with the values
+    // set and with the fields that depend on them (statuses allowed, required
+    // fields, ...) up to date. Values the user may not set are left out by Redmine.
+    const applyFieldValues = (pairs) => {
+      const form = $('#issue-form')
+      if (!Array.isArray(pairs) || pairs.length === 0 || form.length === 0) return
+
+      const baseName = (name) => name.replace(/\[\]$/, '')
+      const overridden = new Set(pairs.map((pair) => baseName(pair[0])))
+      const data = form.serializeArray().filter((field) =>
+        field.name !== 'form_update_triggered_by' && !overridden.has(baseName(field.name)))
+      pairs.forEach((pair) => data.push({ name: pair[0], value: pair[1] }))
+      data.push({ name: 'form_update_triggered_by', value: 'issue_template' })
+
+      // As updateIssueFrom() does, so that the new form keeps only what the user
+      // changes while it loads. Lists with several values are kept as text, or
+      // Redmine would take them as changed and put the old values back.
+      $('#all_attributes input, #all_attributes textarea, #all_attributes select').each(function () {
+        const value = $(this).val()
+        $(this).data('valuebeforeupdate', Array.isArray(value) ? value.join(',') : value)
+      })
+      $('#form_update_triggered_by').val('issue_template')
+      $.ajax({
+        url: '<%= j update_issue_form_path(@project, @issue) %>',
+        type: 'post',
+        data: $.param(data)
+      })
+    }
+
+    // The watchers are not part of the form Redmine refreshes. Add them the way
+    // its "Search for watchers" dialog does.
+    const addWatchers = (userIds) => {
+      if (!Array.isArray(userIds) || userIds.length === 0 || $('#watchers_inputs').length === 0) return
+
+      $.ajax({
+        url: '<%= j url_for(controller: 'watchers', action: 'append', format: 'js') %>',
+        type: 'post',
+        data: {
+          project_id: '<%= @issue.project_id %>',
+          watcher: { user_ids: userIds },
+          authenticity_token: $('#issue-form input[name="authenticity_token"]').val()
+        }
+      })
+    }
+
     templateNS.setPulldown('<%= @issue.tracker.id %>')
 
-    document.getElementById('issue_template').addEventListener('change', (event) => {
+    templateSelect.addEventListener('change', (event) => {
       templateNS.changeTemplatePlace()
       templateNS.loadTemplate()
     })
-
-    // Preselect and apply the template named by ?issue_template=<id>, so a link
-    // can open the new-issue form with its template already filled in.
-    // setPulldown() populates the select asynchronously and then dispatches
-    // 'change', so wait for the option to exist, select it, and let the handler
-    // above do the applying.
-<% preselect_template_id = params[:issue_template].to_s[/\A[0-9]{1,10}\z/] %>
-<% if preselect_template_id.present? %>
-    ;(() => {
-      const wanted = '<%= preselect_template_id %>'
-      const select = document.getElementById('issue_template')
-      if (!select) return
-      let applied = false
-      const observer = new MutationObserver(() => apply())
-      const apply = () => {
-        if (applied) return
-        const option = select.querySelector('optgroup > option[value="' + wanted + '"]')
-        if (!option) return
-        applied = true
-        observer.disconnect()
-        option.selected = true
-        select.dispatchEvent(new Event('change'))
-      }
-      observer.observe(select, { childList: true, subtree: true })
-      apply()
-    })()
-<% end %>
 
     // Show dialog
 <% if preview_button_enabled %>
@@ -141,6 +258,12 @@
     // revert template
     document.getElementById('revert_template').addEventListener('click', (event) => {
       templateNS.revertAppliedTemplate()
+      const state = readApplied()
+      if (state.id) {
+        state.subject = ''
+        state.description = ''
+        writeApplied(state)
+      }
     })
 
 <% if clear_button_enabled %>

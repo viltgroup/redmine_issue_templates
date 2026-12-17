@@ -10,7 +10,7 @@ class GlobalIssueTemplatesController < ApplicationController
   menu_item :issues
   before_action :find_object, only: %i[show edit update destroy]
   before_action :find_project, only: %i[edit update]
-  before_action :require_admin, only: %i[index new show orphaned_templates]
+  before_action :require_admin, only: %i[index new show orphaned_templates field_values_form]
 
   #
   # Action for global template : Admin right is required.
@@ -35,14 +35,8 @@ class GlobalIssueTemplatesController < ApplicationController
   def create
     @global_issue_template = GlobalIssueTemplate.new
     @global_issue_template.author = User.current
-
-    begin
-      @global_issue_template.safe_attributes = valid_params
-    rescue ActiveRecord::SerializationTypeMismatch, IssueTemplatesCommon::InvalidTemplateFormatError
-      flash[:error] = I18n.t(:builtin_fields_should_be_valid_json, default: 'Please enter a valid JSON fotmat string.')
-      render render_form_params.merge(action: :new)
-      return
-    end
+    @global_issue_template.safe_attributes = template_params
+    assign_field_values(@global_issue_template, nil)
     save_and_flash(:notice_successful_create, :new) && return
   end
 
@@ -51,14 +45,8 @@ class GlobalIssueTemplatesController < ApplicationController
   end
 
   def update
-    begin
-      @global_issue_template.safe_attributes = valid_params
-    rescue ActiveRecord::SerializationTypeMismatch, IssueTemplatesCommon::InvalidTemplateFormatError
-      flash[:error] = I18n.t(:builtin_fields_should_be_valid_json, default: 'Please enter a valid JSON fotmat string.')
-      render render_form_params.merge(action: :show)
-      return
-    end
-
+    @global_issue_template.safe_attributes = template_params
+    assign_field_values(@global_issue_template, nil)
     save_and_flash(:notice_successful_update, :show)
   end
 
@@ -66,14 +54,8 @@ class GlobalIssueTemplatesController < ApplicationController
     # Change from request.post to request.patch for Rails4.
     return unless request.patch? || request.put?
 
-    begin
-      @global_issue_template.safe_attributes = valid_params
-    rescue ActiveRecord::SerializationTypeMismatch
-      flash[:error] = I18n.t(:builtin_fields_should_be_valid_json, default: 'Please enter a valid JSON fotmat string.')
-      render render_form_params.merge(action: :show)
-      return
-    end
-
+    @global_issue_template.safe_attributes = template_params
+    assign_field_values(@global_issue_template, nil)
     save_and_flash(:notice_successful_update, :show)
   end
 
@@ -131,20 +113,21 @@ class GlobalIssueTemplatesController < ApplicationController
   def template_params
     params.require(:global_issue_template)
           .permit(:title, :tracker_id, :issue_title, :description, :note, :is_default, :enabled,
-                  :author_id, :position, :related_link, :link_title, :builtin_fields,
+                  :author_id, :position, :related_link, :link_title,
                   project_ids: [])
   end
 
   def render_form_params
     trackers = Tracker.sorted
     projects = Project.all
-    tracker_id = @global_issue_template.tracker_id
-    custom_fields = core_fields_map_by_tracker_id(tracker_id: tracker_id)
-                    .merge(custom_fields_map_by_tracker_id(tracker_id)).to_json
 
     { layout: !request.xhr?,
       locals: { trackers: trackers, apply_all_projects: apply_all_projects?,
-                issue_template: @global_issue_template, projects: projects, custom_fields: custom_fields.to_s,
+                issue_template: @global_issue_template, projects: projects,
                 builtin_fields_enable: builtin_fields_enabled? } }
+  end
+
+  def template_object_name
+    'global_issue_template'
   end
 end

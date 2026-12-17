@@ -48,7 +48,7 @@
 
   <p>
     <label for='settings_enable_builtin_fields'>
-      <%= l(:label_enable_builtin_fields, default: 'Enable Builtin Field support') %>
+      <%= l(:label_enable_template_field_values, default: 'Enable field values in templates') %>
     </label>
     <%= hidden_field_tag('settings[enable_builtin_fields]', 0, :id => nil).html_safe %>
     <%= check_box_tag 'settings[enable_builtin_fields]', true, @settings['enable_builtin_fields'] == 'true' %>
@@ -69,8 +69,11 @@
 </div>
 
 <div id='enable_builtin_fields_help_content' class='wiki' style='display: none;'>
-  <%= l(:help_enable_builtin_fields) %>
+  <%= l(:help_enable_template_field_values,
+        default: 'When enabled, issue templates can also set standard fields (status, priority, assignee, category, ' \
+                 'target version, dates, watchers and so on) and custom fields when they are applied to an issue.') %>
   <br>
-  <span class='icon-only icon-warning'><%= sprite_icon('warning') %></span>
-  <%= l(:warning_enable_builtin_fields) %>
+  <%= l(:note_enable_template_field_values,
+        default: 'Values are applied through the issue form, so workflow rules and permissions still decide ' \
+                 'which fields each user can set.') %>
 </div>
