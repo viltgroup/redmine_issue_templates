@@ -321,6 +321,23 @@ class IssueTemplatesControllerTest < Redmine::ControllerTest
     assert IssueTemplate.exists?(other.id)
   end
 
+  def test_copy_template_of_this_project
+    edit_permission
+
+    get :new, params: { project_id: 1, copy_from: 1 }
+    assert_response :success
+    assert_select 'input[name=?][value=?]', 'issue_template[title]', 'copy_of_title1'
+  end
+
+  def test_copy_template_of_another_project
+    edit_permission
+    other = other_project_template
+
+    get :new, params: { project_id: 1, copy_from: other.id }
+    assert_response 404
+    assert_not_include 'Other project description', @response.body
+  end
+
   def test_load_template_of_another_project
     other = other_project_template
 

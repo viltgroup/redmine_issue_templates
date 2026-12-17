@@ -40,7 +40,11 @@ class IssueTemplatesController < ApplicationController
 
   def new
     if params[:copy_from].present?
-      @issue_template = IssueTemplate.find(params[:copy_from]).dup
+      # Only a template of the project in the URL, whose permissions were checked
+      source = IssueTemplate.where(project_id: @project.id).find_by(id: params[:copy_from])
+      return render_404 if source.nil?
+
+      @issue_template = source.dup
       @issue_template.title = @issue_template.copy_title
     else
       # create empty instance
