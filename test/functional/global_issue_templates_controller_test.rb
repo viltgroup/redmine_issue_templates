@@ -134,6 +134,25 @@ class GlobalIssueTemplatesControllerTest < Redmine::ControllerTest
     assert_select 'select#global_issue_template_field_values_category_id', 0
   end
 
+  def test_non_admin_cannot_change_global_templates
+    @request.session[:user_id] = 2
+    num = GlobalIssueTemplate.count
+
+    post :create, params: { global_issue_template: { title: 'by a non admin', description: 'description',
+                                                     tracker_id: 1 } }
+    assert_response 403
+    assert_equal num, GlobalIssueTemplate.count
+
+    put :update, params: { id: 2, global_issue_template: { description: 'by a non admin' } }
+    assert_response 403
+    assert_equal 'global description2', GlobalIssueTemplate.find(2).description
+
+    # Template 2 is disabled, so an admin could delete it
+    delete :destroy, params: { id: 2 }
+    assert_response 403
+    assert GlobalIssueTemplate.exists?(2)
+  end
+
   def test_field_values_form_requires_admin
     enable_field_values
     @request.session[:user_id] = 2

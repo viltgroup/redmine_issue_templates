@@ -8,9 +8,10 @@ class GlobalIssueTemplatesController < ApplicationController
   include IssueTemplatesHelper
   include IssueTemplatesCommon
   menu_item :issues
+  # Every action but the text preview reads or changes global templates
+  before_action :require_admin, except: %i[preview]
   before_action :find_object, only: %i[show edit update destroy]
   before_action :find_project, only: %i[edit update]
-  before_action :require_admin, only: %i[index new show orphaned_templates field_values_form]
 
   #
   # Action for global template : Admin right is required.

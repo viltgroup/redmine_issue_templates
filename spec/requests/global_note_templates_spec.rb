@@ -114,4 +114,36 @@ RSpec.describe 'Global Note Template', type: :request do
       end
     end
   end
+
+  context 'as a user who is not an admin' do
+    let(:non_admin) { FactoryBot.create(:user, login: 'test-reporter', password: 'password', language: 'en', admin: false) }
+    let!(:target) { FactoryBot.create(:global_note_template, tracker_id: tracker.id, name: 'Kept name') }
+
+    before do
+      login_request(non_admin.login, 'password')
+    end
+
+    it 'cannot create a global note template' do
+      expect do
+        post '/global_note_templates',
+             params: { global_note_template: { tracker_id: tracker.id, name: target_template_name,
+                                               description: 'Global Note template description', enabled: 1 } }
+      end.not_to change(GlobalNoteTemplate, :count)
+      expect(response).to have_http_status(:forbidden)
+    end
+
+    it 'cannot change a global note template' do
+      patch "/global_note_templates/#{target.id}", params: { global_note_template: { name: 'Changed name' } }
+
+      expect(response).to have_http_status(:forbidden)
+      expect(target.reload.name).to eq('Kept name')
+    end
+
+    it 'cannot delete a global note template' do
+      delete "/global_note_templates/#{target.id}"
+
+      expect(response).to have_http_status(:forbidden)
+      expect(GlobalNoteTemplate.exists?(target.id)).to be true
+    end
+  end
 end
